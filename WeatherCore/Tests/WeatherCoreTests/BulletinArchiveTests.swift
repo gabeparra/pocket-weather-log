@@ -1,0 +1,126 @@
+import Foundation
+import XCTest
+@testable import WeatherCore
+
+final class BulletinArchiveTests: XCTestCase {
+    private func archive() throws -> BulletinArchive {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: dir) }
+        return BulletinArchive(file: dir.appendingPathComponent("cache/bulletin.json"))
+    }
+
+    private let issue = """
+    {"schemaVersion":1,"issuedAt":"2026-01-17T06:00:00Z","stations":[
+      {"id":"KITE","name":"Kite Basin","days":[
+        {"date":"2026-01-17","condition":"rain","highC":11,"lowC":6},
+        {"date":"2026-01-18","condition":"clear","highC":15,"lowC":4}]}]}
+    """
+
+    func testFirstLaunchIsEmpty() throws {
+        let store = try archive()
+        XCTAssertNil(try store.restore())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file.path))
+    }
+
+    func testSampleCanBeReadByANewArchiveWithoutItsSource() throws {
+        let store = try archive()
+        let sample = try store.importSample()
+        XCTAssertEqual(sample.stations.map(\.id), ["KITE", "MOTH", "COPPER"])
+        XCTAssertTrue(sample.stations.allSatisfy { $0.days.count == 3 })
+        XCTAssertEqual(try BulletinArchive(file: store.file).restore(), sample)
+    }
+
+    func testFileImportIsIndependentOfTheSourceFileAfterward() throws {
+        let store = try archive()
+        let source = store.file.deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("feed.json")
+        try Data(issue.utf8).write(to: source)
+        let saved = try store.importFile(source)
+        try FileManager.default.removeItem(at: source)
+        let restored = try XCTUnwrap(BulletinArchive(file: store.file).restore())
+        XCTAssertEqual(saved, restored)
+        XCTAssertEqual(restored.stations[0].days.map(\.condition), [.rain, .clear])
+    }
+
+    func testReimportWithDifferentWhitespaceIsIdempotent() throws {
+        let store = try archive()
+        let first = Data(issue.utf8)
+        let old = try store.save(first)
+        XCTAssertEqual(try store.save(Data((issue + "\n").utf8)), old)
+        XCTAssertEqual(try Data(contentsOf: store.file), first)
+    }
+
+    func testNewerIssueReplacesOlderAndLateReplayCannotRollItBack() throws {
+        let store = try archive()
+        let old = Data(issue.utf8)
+        try store.save(old)
+        let next = issue.replacingOccurrences(of: "06:00:00", with: "08:00:00")
+            .replacingOccurrences(of: "rain", with: "fog")
+        let newer = try store.save(Data(next.utf8))
+        XCTAssertEqual(newer.stations[0].days[0].condition, .fog)
+        XCTAssertThrowsError(try store.save(old)) { XCTAssertEqual($0 as? BulletinError, .olderIssue) }
+        XCTAssertEqual(try store.restore(), newer)
+    }
+
+    func testConflictingIssuePreservesOriginalBytes() throws {
+        let store = try archive()
+        try store.save(Data(issue.utf8))
+        let changed = issue.replacingOccurrences(of: "rain", with: "fog")
+        XCTAssertThrowsError(try store.save(Data(changed.utf8))) {
+            XCTAssertEqual($0 as? BulletinError, .conflictingIssue)
+        }
+        XCTAssertEqual(try Data(contentsOf: store.file), Data(issue.utf8))
+    }
+
+    func testInvalidDatesForecastOrderAndTemperaturesPreserveCache() throws {
+        let store = try archive()
+        let previous = try store.importSample()
+        for (from, to) in [
+            ("2026-01-18", "2026-02-30"), ("2026-01-18", "2026-1-18"),
+            ("2026-01-18", "2026-01-17"), ("2026-01-18", "2026-01-16"),
+            ("11,", "5,"), ("15,", "61,"), ("rain", "unknown"), ("06:00:00Z", "bad")
+        ] {
+            let changed = issue.replacingOccurrences(of: from, with: to)
+            XCTAssertThrowsError(try store.save(Data(changed.utf8))) {
+                guard case .invalid = $0 as? BulletinError else { return XCTFail("Unexpected error \($0)") }
+            }
+        }
+        XCTAssertEqual(try store.restore(), previous)
+    }
+
+    func testDuplicateStationAndUnsupportedSchemaAreRejected() throws {
+        let store = try archive()
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(issue.utf8)) as? [String: Any])
+        let stations = try XCTUnwrap(json["stations"] as? [[String: Any]])
+        json["stations"] = stations + stations
+        XCTAssertThrowsError(try store.save(JSONSerialization.data(withJSONObject: json)))
+        json["stations"] = stations
+        json["schemaVersion"] = 2
+        XCTAssertThrowsError(try store.save(JSONSerialization.data(withJSONObject: json))) {
+            XCTAssertEqual($0 as? BulletinError, .unsupportedVersion)
+        }
+        XCTAssertNil(try store.restore())
+    }
+
+    func testSizeLimitAppliesToFileAndMemoryImports() throws {
+        let store = try archive()
+        let sample = try store.importSample()
+        let excess = Data(repeating: 32, count: BulletinArchive.byteLimit + 1)
+        let source = store.file.deletingLastPathComponent().appendingPathComponent("oversized.json")
+        try excess.write(to: source)
+        XCTAssertThrowsError(try store.importFile(source)) { XCTAssertEqual($0 as? BulletinError, .tooLarge) }
+        XCTAssertThrowsError(try store.save(excess)) { XCTAssertEqual($0 as? BulletinError, .tooLarge) }
+        XCTAssertEqual(try store.restore(), sample)
+    }
+
+    func testCorruptCacheIsReportedAndAValidExplicitImportRepairsIt() throws {
+        let store = try archive()
+        _ = try store.importSample()
+        try Data("broken".utf8).write(to: store.file)
+        XCTAssertThrowsError(try store.restore())
+        XCTAssertEqual(try Data(contentsOf: store.file), Data("broken".utf8))
+        let repaired = try store.save(Data(issue.utf8))
+        XCTAssertEqual(try store.restore(), repaired)
+    }
+}
