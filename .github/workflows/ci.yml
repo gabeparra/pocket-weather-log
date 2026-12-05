@@ -17,4 +17,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: make test-ios
+      - run: make test-ios XCODE_TEST_FLAGS="-resultBundlePath WeatherTests.xcresult"
+      - name: Export simulator attachments
+        if: always() && hashFiles('WeatherTests.xcresult/Info.plist') != ''
+        run: xcrun xcresulttool export attachments --path WeatherTests.xcresult --output-path simulator-images
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: simulator-images
+          path: simulator-images
+          if-no-files-found: ignore

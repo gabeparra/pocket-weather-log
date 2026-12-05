@@ -19,6 +19,7 @@ final class WeatherLogUITests: XCTestCase {
         XCTAssertTrue(app.buttons["station-KITE"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["station-COPPER"].exists)
         XCTAssertFalse(app.buttons["Load sample"].exists)
+        saveScreen("station-list")
     }
 
     func testNavigateFromStationToItsThreeDayOutlook() {
@@ -30,7 +31,15 @@ final class WeatherLogUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Moth Quarry"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["forecast-2026-01-17"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["forecast-2026-01-19"].exists)
+        saveScreen("station-detail")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.buttons["station-KITE"].waitForExistence(timeout: 5))
+    }
+
+    private func saveScreen(_ name: String) {
+        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        image.name = name
+        image.lifetime = .keepAlways
+        add(image)
     }
 }

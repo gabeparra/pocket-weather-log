@@ -11,4 +11,4 @@ test-linux:
 test-ios:
 	xcodebuild test -project PocketWeather.xcodeproj -scheme PocketWeather \
 	  -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-	  -parallel-testing-enabled NO
+	  -parallel-testing-enabled NO $(XCODE_TEST_FLAGS)
