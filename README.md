@@ -2,6 +2,11 @@
 
 A SwiftUI iOS app for reading a small weather bulletin offline. Load the bundled sample or import a JSON bulletin from Files, choose a station and read its daily highs, lows and conditions. The sample contains three invented stations and three days of synthetic weather. The app saves one bulletin in Application Support and restores it on launch.
 
+<p>
+  <img src="docs/stations.png" alt="Restored station list with the bulletin date and each station's high and low" width="255">
+  <img src="docs/forecast.png" alt="Moth Quarry's three-day forecast with daily lows and highs on the same Celsius scale" width="255">
+</p>
+
 The station list uses the dark panels and blue accents from [my portfolio](https://gabrielparra.dev). On a station’s detail screen, the three temperature ranges share one scale so you can compare days at a glance.
 
 ## Run on iOS
@@ -22,9 +27,9 @@ make test-linux  # pinned Swift 6.2.4 Linux image with Podman
 make test-ios    # Xcode with an iPhone 17 simulator
 ```
 
-On Linux, ten package XCTest cases exercise file import, source deletion, offline restore through a new archive instance, corrupt-cache recovery, replay, date and temperature checks, and size limits.
+I ran ten package XCTest cases from a fresh clone on Fedora. They exercise file import, source deletion, offline restore through a new archive instance, corrupt-cache recovery, replay, date and temperature checks, and size limits. GitHub Actions also runs these tests on Linux.
 
-The Xcode scheme includes three app XCTest cases for the observable model and two XCUITests for station navigation and restoration after termination. GitHub Actions has separate Linux and macOS jobs. The macOS job builds the app, runs both test bundles on an iPhone simulator and exports screenshots from the station list and daily forecast tests. Fedora runs the package suite. See [the workflow runs](https://github.com/gabeparra/pocket-weather-log/actions/workflows/ci.yml) for simulator results.
+I verified the iOS build after publication on GitHub's macOS runner. The three app XCTest cases cover loading the sample, importing a newer file and preserving the cache after an invalid import. The two XCUITests open Moth Quarry's forecast and verify that the station list survives termination and relaunch. The screenshots above came from the passing iPhone 17 simulator run on iOS 26.5. [Simulator results](https://github.com/gabeparra/pocket-weather-log/actions/runs/47464307074)
 
 ## Limits
 
