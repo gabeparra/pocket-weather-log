@@ -17,7 +17,7 @@ To try an import, copy [the sample JSON](WeatherCore/Sources/WeatherCore/Resourc
 
 ## What the package does
 
-`WeatherCore` bounds each import at 64 KiB and validates the complete bulletin before an atomic file replacement. Version 1 uses UTC issue dates, distinct station IDs, one to seven ordered daily forecasts per station and integer Celsius temperatures. An older bulletin or a conflicting revision with the same timestamp leaves the previous cache intact. Importing identical content again reuses the saved issue. A valid explicit import can repair damaged cache contents.
+`WeatherCore` bounds each import at 64 KiB and validates the complete bulletin before an atomic file replacement. Version 1 uses UTC issue dates, distinct station IDs, station names without control characters, one to seven ordered daily forecasts per station and integer Celsius temperatures. An older bulletin or a conflicting revision with the same timestamp leaves the previous cache intact. Importing identical content again reuses the saved issue. A valid explicit import can repair damaged cache contents.
 
 ## Verification
 
@@ -27,7 +27,7 @@ make test-linux  # pinned Swift 6.2.4 Linux image with Podman
 make test-ios    # Xcode with an iPhone 17 simulator
 ```
 
-I ran ten package XCTest cases from a fresh clone on Fedora. They exercise file import, source deletion, offline restore through a new archive instance, corrupt-cache recovery, replay, date and temperature checks, and size limits. GitHub Actions also runs these tests on Linux.
+I ran eleven package XCTest cases from a fresh clone on Fedora. They exercise file import, source deletion, offline restore through a new archive instance, corrupt-cache recovery, replay, date, temperature and station name checks, and size limits. GitHub Actions also runs these tests on Linux.
 
 I verified the iOS build after publication on GitHub's macOS runner. The three app XCTest cases cover loading the sample, importing a newer file and preserving the cache after an invalid import. The two XCUITests open Moth Quarry's forecast and verify that the station list survives termination and relaunch. The screenshots above came from the passing iPhone 17 simulator run on iOS 26.5. [Simulator results](https://github.com/gabeparra/pocket-weather-log/actions/runs/47464307074)
 

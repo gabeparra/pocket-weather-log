@@ -52,6 +52,7 @@ public struct Bulletin: Decodable, Equatable, Sendable {
             guard (1...12).contains(station.id.utf8.count),
                   station.id.utf8.allSatisfy({ (65...90).contains($0) || (48...57).contains($0) }),
                   station.name == station.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                  station.name.unicodeScalars.allSatisfy({ $0.properties.generalCategory != .control }),
                   (1...60).contains(station.name.count), (1...7).contains(station.days.count) else {
                 throw BulletinError.invalid("Check the station ID, display name and number of days.")
             }

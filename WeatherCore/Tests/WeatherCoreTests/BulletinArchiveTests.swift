@@ -90,6 +90,20 @@ final class BulletinArchiveTests: XCTestCase {
         XCTAssertEqual(try store.restore(), previous)
     }
 
+    func testStationNamesRejectControlCharactersButKeepJoinedEmoji() throws {
+        let store = try archive()
+        let previous = try store.importSample()
+        for name in [#"Kite\u0000Basin"#, #"Kite\u0007Basin"#, #"Kite\tBasin"#, #"Kite\u007FBasin"#] {
+            let changed = issue.replacingOccurrences(of: "Kite Basin", with: name)
+            XCTAssertThrowsError(try store.save(Data(changed.utf8))) {
+                guard case .invalid = $0 as? BulletinError else { return XCTFail("Unexpected error \($0)") }
+            }
+        }
+        XCTAssertEqual(try store.restore(), previous)
+        let family = issue.replacingOccurrences(of: "Kite Basin", with: "Kite Basin \u{1F468}\u{200D}\u{1F469}")
+        XCTAssertEqual(try archive().save(Data(family.utf8)).stations[0].name, "Kite Basin \u{1F468}\u{200D}\u{1F469}")
+    }
+
     func testDuplicateStationAndUnsupportedSchemaAreRejected() throws {
         let store = try archive()
         var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(issue.utf8)) as? [String: Any])
