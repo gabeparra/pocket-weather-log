@@ -23,10 +23,34 @@ public struct Bulletin: Decodable, Equatable, Sendable {
         case clear, clouds, rain, fog
     }
 
+    private static func utcFormatter(_ format: String) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = format
+        formatter.isLenient = false
+        return formatter
+    }
+
+    private static func decodeIssueTime(_ decoder: Decoder) throws -> Date {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        let fractional = text.contains(".")
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: fractional)
+        let calendar = utcFormatter("yyyy-MM-dd'T'HH:mm:ss" + (fractional ? ".SSS" : "") + "XXXXX")
+        // ISO also spells midnight as 24:00. Check that day's calendar fields at 00:00.
+        let localCheck = text.replacing(/T24(?=:00:00(?:\.0+)?(?:[Zz]|[+-]))/, with: "T00")
+        guard let match = text.wholeMatch(of: style), calendar.date(from: localCheck) != nil else {
+            throw BulletinError.invalid("Check the issue timestamp.")
+        }
+        // The ISO parser preserves subseconds but on its own normalizes impossible dates.
+        return match.output
+    }
+
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= BulletinArchive.byteLimit else { throw BulletinError.tooLarge }
         let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        decoder.dateDecodingStrategy = .custom(decodeIssueTime)
         let bulletin: Self
         do {
             bulletin = try decoder.decode(Self.self, from: data)
@@ -40,12 +64,7 @@ public struct Bulletin: Decodable, Equatable, Sendable {
             throw BulletinError.invalid("Include 1 to 64 stations with distinct IDs.")
         }
 
-        let dayFormat = DateFormatter()
-        dayFormat.locale = Locale(identifier: "en_US_POSIX")
-        dayFormat.calendar = Calendar(identifier: .gregorian)
-        dayFormat.timeZone = TimeZone(secondsFromGMT: 0)
-        dayFormat.dateFormat = "yyyy-MM-dd"
-        dayFormat.isLenient = false
+        let dayFormat = utcFormatter("yyyy-MM-dd")
         let issueDay = dayFormat.string(from: bulletin.issuedAt)
 
         for station in stations {

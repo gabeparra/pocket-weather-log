@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Test the package on Apple Foundation
+        run: make test
       - run: make test-ios XCODE_TEST_FLAGS="-resultBundlePath WeatherTests.xcresult"
       - name: Export simulator attachments
         if: always() && hashFiles('WeatherTests.xcresult/Info.plist') != ''

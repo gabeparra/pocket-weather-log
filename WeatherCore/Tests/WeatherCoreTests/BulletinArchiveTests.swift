@@ -90,6 +90,44 @@ final class BulletinArchiveTests: XCTestCase {
         XCTAssertEqual(try store.restore(), previous)
     }
 
+    private func bulletin(issuedAt: String, forecastDay: String) -> Data {
+        Data("""
+        {"schemaVersion":1,"issuedAt":"\(issuedAt)","stations":[{"id":"KITE","name":"Kite Basin",
+        "days":[{"date":"\(forecastDay)","condition":"clear","lowC":7,"highC":17}]}]}
+        """.utf8)
+    }
+
+    func testImpossibleIssueTimeCannotReplaceTheSavedBulletin() throws {
+        let store = try archive()
+        let previous = try store.importSample()
+        let bytes = try Data(contentsOf: store.file)
+        for stamp in [
+            "2026-02-29T06:00:00Z", "2026-02-30T06:00:00Z", "2026-02-28T25:10:00Z",
+            "2026-02-28T23:60:00Z", "2026-02-28T24:01:00Z", "2026-02-28T24:00:00.1Z",
+            "2026-02-28T06:00:00+12:75",
+            "2026-02-28T06:00:00Z (draft)"
+        ] {
+            XCTAssertThrowsError(try store.save(bulletin(issuedAt: stamp, forecastDay: "2026-03-03")), stamp)
+            XCTAssertEqual(try Data(contentsOf: store.file), bytes, stamp)
+        }
+        XCTAssertEqual(try store.restore(), previous)
+    }
+
+    func testLeapDayOffsetsAndSubsecondRevisionsKeepTheirInstants() throws {
+        let store = try archive()
+        let day = "2028-03-01"
+        let first = try store.save(bulletin(issuedAt: "2028-02-29T23:30:00.123100-03:00", forecastDay: day))
+        let replay = try store.save(bulletin(issuedAt: "2028-03-01T02:30:00.123100Z", forecastDay: day))
+        XCTAssertEqual(replay, first)
+        let next = try store.save(bulletin(issuedAt: "2028-03-01T02:30:00.123900Z", forecastDay: day))
+        XCTAssertGreaterThan(next.issuedAt, first.issuedAt)
+        XCTAssertEqual(try store.restore(), next)
+
+        let endOfDay = try archive()
+        let midnight = try endOfDay.save(bulletin(issuedAt: "2028-02-29T24:00:00Z", forecastDay: day))
+        XCTAssertEqual(try endOfDay.save(bulletin(issuedAt: "2028-03-01T00:00:00Z", forecastDay: day)), midnight)
+    }
+
     func testStationNamesRejectControlCharactersButKeepJoinedEmoji() throws {
         let store = try archive()
         let previous = try store.importSample()
