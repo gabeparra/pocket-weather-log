@@ -14,6 +14,7 @@ final class WeatherModelTests: XCTestCase {
         let file = try cacheFile()
         let first = WeatherModel(file: file)
         XCTAssertNil(first.bulletin)
+        XCTAssertNil(first.errorMessage)
         first.loadSample()
         XCTAssertNil(first.errorMessage)
         XCTAssertEqual(first.bulletin?.stations.map(\.name), ["Kite Basin", "Moth Quarry", "Copper Step"])

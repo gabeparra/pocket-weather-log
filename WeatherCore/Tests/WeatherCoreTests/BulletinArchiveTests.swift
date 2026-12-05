@@ -38,6 +38,7 @@ final class BulletinArchiveTests: XCTestCase {
         try Data(issue.utf8).write(to: source)
         let saved = try store.importFile(source)
         try FileManager.default.removeItem(at: source)
+        XCTAssertThrowsError(try store.importFile(source))
         let restored = try XCTUnwrap(BulletinArchive(file: store.file).restore())
         XCTAssertEqual(saved, restored)
         XCTAssertEqual(restored.stations[0].days.map(\.condition), [.rain, .clear])

@@ -12,7 +12,7 @@ public struct BulletinArchive: Sendable {
     public func restore() throws -> Bulletin? {
         do {
             return try Bulletin.decode(Self.read(file))
-        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
             return nil
         }
     }
